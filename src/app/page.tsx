@@ -1,5 +1,5 @@
-import HomePage from "@/components/home/HomePage";
+import WelcomeScreen from "../components/WelcomeScreen";
 
-export default function Page() {
-  return <HomePage />;
+export default function HomePage() {
+  return <WelcomeScreen />;
 }
