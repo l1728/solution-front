@@ -77,3 +77,19 @@ export async function getMessages(
 
   return data;
 }
+export type CreateOrderDto = {
+  sessionId: string;
+  items: {
+    menuItemId: string;
+    name: string;
+    price: number;
+    quantity: number;
+  }[];
+};
+
+export async function createOrder(data: CreateOrderDto) {
+  console.log("API CREATE ORDER DATA:", data);
+
+  const response = await apiClient.post("/orders", data);
+  return response.data;
+}
