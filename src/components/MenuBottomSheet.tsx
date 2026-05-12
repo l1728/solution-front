@@ -1,61 +1,61 @@
-import MenuItemCard from "./MenuItemCard";
+"use client";
+
+import { useState } from "react";
+
+type MenuItem = {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  price: number;
+  calories?: number;
+  portion?: string;
+  imageUrl?: string;
+  allergens: string[];
+};
 
 type Props = {
   isExpanded: boolean;
   onToggleExpand: () => void;
+  menu?: MenuItem[];
+  onAddToOrder: (item: MenuItem) => void;
 };
 
-const categories = [
-  "Популярне",
-  "Холодні закуски",
-  "Гарячі страви",
-  "Напої",
-  "Десерти",
-];
+const categoryLabels: Record<string, string> = {
+  soups: "Супи",
+  dumplings: "Вареники",
+  "main-courses": "Гарячі страви",
+  "cold-appetizers": "Холодні закуски",
+  drinks: "Напої",
+  desserts: "Десерти",
+  bakery: "Випічка",
+};
 
-const items = [
-  {
-    name: "Український борщ",
-    description: "Яловичий бульйон, буряк, пампушки, часник і сметана.",
-    price: "280 ₴",
-    emoji: "🍲",
-  },
-  {
-    name: "Сало домашнє",
-    description: "Подається з житнім хлібом, гірчицею та зеленню.",
-    price: "190 ₴",
-    emoji: "🥓",
-  },
-  {
-    name: "Вареники з картоплею та грибами",
-    description: "Домашні вареники з ніжною начинкою та смаженою цибулею.",
-    price: "220 ₴",
-    emoji: "🥟",
-  },
-  {
-    name: "Котлета по-київськи",
-    description: "Класична котлета з вершковим маслом та зеленню.",
-    price: "320 ₴",
-    emoji: "🍗",
-  },
-  {
-    name: "Горілка особлива",
-    description: "Охолоджена подача 50 мл.",
-    price: "80 ₴",
-    emoji: "🥃",
-  },
-];
+export default function MenuBottomSheet({
+  isExpanded,
+  onToggleExpand,
+  menu,
+  onAddToOrder,
+}: Props) {
+  const [activeCategory, setActiveCategory] = useState<string | null>(null);
 
-export default function MenuBottomSheet({ isExpanded, onToggleExpand }: Props) {
+  const menuItems = menu ?? [];
+  const categories = Array.from(
+    new Set(menuItems.map((item) => item.category)),
+  );
+
+  const visibleItems = activeCategory
+    ? menuItems.filter((item) => item.category === activeCategory)
+    : menuItems;
+
   return (
-    <section className="mt-3 h-full overflow-y-auto rounded-t-[36px] border border-white/10 bg-[#181310]/95 p-4 shadow-2xl backdrop-blur-2xl">
+    <section className="mt-3 h-full overflow-y-auto rounded-t-[36px] border border-white/10 bg-[#181310]/95 p-4 shadow-2xl backdrop-blur-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <button
         type="button"
         onClick={onToggleExpand}
         className="mx-auto mb-4 flex h-6 w-24 items-center justify-center"
-        aria-label={isExpanded ? "Зменшити меню" : "Розгорнути меню"}
       >
-        <span className="h-1.5 w-12 rounded-full bg-white/25 transition group-hover:bg-white/40" />
+        <span className="h-1.5 w-12 rounded-full bg-white/25" />
       </button>
 
       <div className="mb-4 flex items-center justify-between">
@@ -71,24 +71,73 @@ export default function MenuBottomSheet({ isExpanded, onToggleExpand }: Props) {
         </p>
       </div>
 
-      <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
+      <div className="mb-4 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {categories.map((category, index) => (
           <button
             key={category}
+            onClick={() =>
+              setActiveCategory((prev) => (prev === category ? null : category))
+            }
             className={`shrink-0 rounded-full px-4 py-2 text-xs ${
-              index === 0
+              activeCategory === category
                 ? "bg-[#d6b17c] text-[#19120e]"
                 : "bg-white/10 text-[#d8c8b8]"
             }`}
           >
-            {category}
+            {categoryLabels[category] ?? category}
           </button>
         ))}
       </div>
 
       <div className="space-y-3">
-        {items.map((item) => (
-          <MenuItemCard key={item.name} {...item} />
+        {visibleItems.map((item) => (
+          <div
+            key={item.id}
+            className="flex gap-3 rounded-3xl border border-white/10 bg-white/10 p-3 backdrop-blur-xl"
+          >
+            {item.imageUrl ? (
+              <img
+                src={item.imageUrl}
+                alt={item.name}
+                className="h-20 w-20 shrink-0 rounded-2xl object-cover"
+              />
+            ) : (
+              <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-[#3a2b22] text-3xl">
+                🍽️
+              </div>
+            )}
+
+            <div className="min-w-0 flex-1">
+              <div className="flex items-start justify-between gap-2">
+                <h3 className="text-sm font-semibold text-[#f3eadf]">
+                  {item.name}
+                </h3>
+
+                <span className="shrink-0 text-sm font-semibold text-[#d6b17c]">
+                  ${item.price}
+                </span>
+              </div>
+
+              <p className="mt-1 line-clamp-2 text-xs text-[#c7b8a8]">
+                {item.description}
+              </p>
+
+              <div className="mt-2 flex flex-wrap gap-1 text-[10px] text-[#c7b8a8]/80">
+                {item.calories && <span>{item.calories} kcal</span>}
+                {item.portion && <span>· {item.portion}</span>}
+                {item.allergens.length > 0 && (
+                  <span>· allergens: {item.allergens.join(", ")}</span>
+                )}
+              </div>
+
+              <button
+                onClick={() => onAddToOrder(item)}
+                className="mt-3 rounded-full bg-[#d6b17c] px-4 py-1.5 text-xs font-semibold text-[#18120e]"
+              >
+                + Додати
+              </button>
+            </div>
+          </div>
         ))}
       </div>
     </section>
