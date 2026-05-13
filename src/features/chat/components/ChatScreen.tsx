@@ -1,26 +1,28 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import RestaurantHeader from "./RestaurantHeader";
-import InfoCards from "./InfoCards";
-import ChatMessage from "./ChatMessage";
-import TableCard from "./TableCard";
-import MenuBottomSheet from "./MenuBottomSheet";
-import { ChatMessageDto, TableDto, createOrder } from "../../lib/api";
-import { useRestaurantTables } from "../../hooks/useRestaurantTables";
-import { useReserveTable } from "../../hooks/useReserveTable";
-import { useSendMessage } from "../../hooks/useSendMessage";
-import { useWaiterStore } from "../../store/waiterStore";
 
-type MenuItem = {
-  id: string;
-  name: string;
-  category: string;
-  description: string;
-  price: number;
-  allergens: string[];
-  imageUrl?: string;
-};
+import {
+  createOrder,
+  getOrdersBySession,
+} from "@/features/orders/api/ordersApi";
+import { closeSession } from "../api/chatApi";
+
+import type { ChatMessageDto } from "@/features/chat/types/chat.types";
+import type { TableDto } from "@/features/tables/types/table.types";
+import type { MenuItem } from "@/features/menu/types/menu.types";
+
+import { useWaiterStore } from "../../../../store/waiterStore";
+import { useReserveTable } from "@/features/tables/hooks/useReserveTable";
+import { useSendMessage } from "@/features/chat/hooks/useSendMessage";
+import { useRestaurantTables } from "@/features/tables/hooks/useRestaurantTables";
+
+import RestaurantHeader from "@/features/restaurant/components/RestaurantHeader";
+import InfoCards from "@/features/restaurant/components/InfoCards";
+import ChatMessage from "./ChatMessage";
+import TableCard from "@/features/tables/components/TableCard";
+import MenuBottomSheet from "@/features/menu/components/MenuBottomSheet";
+
 type OrderItem = MenuItem & {
   quantity: number;
 };
@@ -29,17 +31,38 @@ type LocalChatMessage = ChatMessageDto & {
   recommendedItems?: MenuItem[];
 };
 
+type ActiveOrderItem = {
+  id: string;
+  name: string;
+  price: number;
+  quantity: number;
+  menuItemId?: string;
+};
+
+type ActiveOrder = {
+  id: string;
+  status: string;
+  total: number;
+  estimatedMinutes?: number | null;
+  estimatedReadyAt?: string | null;
+  items: ActiveOrderItem[];
+};
+
+type ActionPanel = "PAYMENT" | "UNFINISHED_ORDER" | null;
+
 export default function ChatScreen() {
   const [messages, setMessages] = useState<LocalChatMessage[]>([]);
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
+  const [activeOrders, setActiveOrders] = useState<ActiveOrder[]>([]);
+
   const [input, setInput] = useState("");
   const [showTables, setShowTables] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isMenuExpanded, setIsMenuExpanded] = useState(false);
-
   const [isOrderOpen, setIsOrderOpen] = useState(false);
-  const [orderStatus, setOrderStatus] = useState<string | null>(null);
+  const [actionPanel, setActionPanel] = useState<ActionPanel>(null);
+  const [isVisitClosed, setIsVisitClosed] = useState(false);
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -51,11 +74,12 @@ export default function ChatScreen() {
     setSelectedTable,
     setMessages: setStoredMessages,
     addStoredMessage,
+    resetSession,
   } = useWaiterStore();
 
   const {
     data: tables = [],
-    isFetching: isTablesLoading,
+    isLoading: isTablesLoading,
     refetch: refetchTables,
   } = useRestaurantTables();
 
@@ -64,6 +88,51 @@ export default function ChatScreen() {
 
   const freeTables = tables.filter((table) => table.status === "FREE");
 
+  const latestOrder = activeOrders[0];
+
+  const unfinishedOrders = activeOrders.filter(
+    (order) => order.status === "CONFIRMED" || order.status === "COOKING",
+  );
+
+  const backendOrdersTotal = activeOrders.reduce(
+    (sum, order) => sum + order.total,
+    0,
+  );
+
+  const backendItemsCount = activeOrders.reduce(
+    (sum, order) =>
+      sum + order.items.reduce((itemSum, item) => itemSum + item.quantity, 0),
+    0,
+  );
+
+  const orderTotal = orderItems.reduce(
+    (sum, item) => sum + item.price * item.quantity,
+    0,
+  );
+
+  const orderQuantity = orderItems.reduce(
+    (sum, item) => sum + item.quantity,
+    0,
+  );
+
+  const statusLabel = latestOrder
+    ? `${latestOrder.status} · ${latestOrder.estimatedMinutes ?? 25} хв`
+    : null;
+
+  const hasOrders = activeOrders.length > 0;
+
+  const hasReadyOrServedOrder = activeOrders.some(
+    (order) => order.status === "READY" || order.status === "SERVED",
+  );
+
+  const hasCookingOrConfirmedOrder = activeOrders.some(
+    (order) => order.status === "CONFIRMED" || order.status === "COOKING",
+  );
+
+  const canRequestCheck =
+    hasOrders && hasReadyOrServedOrder && !hasCookingOrConfirmedOrder;
+
+  // LOAD MENU
   useEffect(() => {
     async function loadMenu() {
       try {
@@ -97,12 +166,36 @@ export default function ChatScreen() {
     loadMenu();
   }, []);
 
+  // LOAD ORDERS BY SESSION
+  useEffect(() => {
+    async function loadOrders() {
+      if (!sessionId) return;
+
+      try {
+        const orders = await getOrdersBySession(sessionId);
+        setActiveOrders(orders as ActiveOrder[]);
+      } catch (error) {
+        console.error("LOAD ORDERS ERROR:", error);
+      }
+    }
+
+    loadOrders();
+  }, [sessionId]);
+
+  // HYDRATE CHAT FROM LOCAL STORAGE
   useEffect(() => {
     if (!hasHydrated) return;
 
     if (storedMessages.length > 0) {
       setMessages(storedMessages as LocalChatMessage[]);
-      setShowTables(false);
+
+      if (!sessionId) {
+        setShowTables(true);
+        refetchTables();
+      } else {
+        setShowTables(false);
+      }
+
       return;
     }
 
@@ -127,8 +220,15 @@ export default function ChatScreen() {
     setStoredMessages(initialMessages);
     setShowTables(true);
     refetchTables();
-  }, [hasHydrated]);
+  }, [
+    hasHydrated,
+    sessionId,
+    storedMessages.length,
+    refetchTables,
+    setStoredMessages,
+  ]);
 
+  // AUTO SCROLL CHAT
   useEffect(() => {
     const timeout = setTimeout(() => {
       chatEndRef.current?.scrollIntoView({
@@ -138,8 +238,16 @@ export default function ChatScreen() {
     }, 80);
 
     return () => clearTimeout(timeout);
-  }, [messages, showTables, isMenuOpen, sendMessageMutation.isPending]);
+  }, [
+    messages,
+    showTables,
+    isMenuOpen,
+    isOrderOpen,
+    actionPanel,
+    sendMessageMutation.isPending,
+  ]);
 
+  // ADD CHAT MESSAGE
   function addMessage(message: LocalChatMessage) {
     const fullMessage: LocalChatMessage = {
       ...message,
@@ -159,6 +267,7 @@ export default function ChatScreen() {
     addStoredMessage(messageForStore);
   }
 
+  // ADD ITEM TO LOCAL CART
   function addToOrder(item: MenuItem) {
     setOrderItems((prev) => {
       const existingItem = prev.find((orderItem) => orderItem.id === item.id);
@@ -175,6 +284,7 @@ export default function ChatScreen() {
     });
   }
 
+  // DECREASE ITEM IN LOCAL CART
   function decreaseOrderItem(itemId: string) {
     setOrderItems((prev) =>
       prev
@@ -185,14 +295,28 @@ export default function ChatScreen() {
     );
   }
 
+  // REMOVE ITEM FROM LOCAL CART
   function removeOrderItem(itemId: string) {
     setOrderItems((prev) => prev.filter((item) => item.id !== itemId));
   }
 
+  // CONFIRM ORDER
   async function confirmOrder() {
-    console.log("CONFIRM ORDER ITEMS:", orderItems);
-    console.log("CONFIRM ORDER SESSION:", sessionId);
-    if (!sessionId || orderItems.length === 0) return;
+    if (!sessionId) {
+      addMessage({
+        sender: "AI",
+        content: "Спочатку оберіть столик, щоб я міг привʼязати замовлення.",
+      });
+      return;
+    }
+
+    if (orderItems.length === 0) {
+      addMessage({
+        sender: "AI",
+        content: "Ваше замовлення порожнє.",
+      });
+      return;
+    }
 
     const itemsToSubmit = orderItems.map((item) => ({
       menuItemId: item.id,
@@ -206,24 +330,20 @@ export default function ChatScreen() {
       .join(", ");
 
     try {
-      console.log("CREATE ORDER PAYLOAD:", {
+      const createdOrder = await createOrder({
         sessionId,
         items: itemsToSubmit,
       });
 
-      await createOrder({
-        sessionId,
-        items: itemsToSubmit,
-      });
+      setActiveOrders((prev) => [createdOrder as ActiveOrder, ...prev]);
 
       addMessage({
         sender: "AI",
         content: `Дякую! Ваше замовлення прийнято: ${orderText}. Передаю його на кухню 👨‍🍳`,
       });
 
-      setIsOrderOpen(false);
+      setIsOrderOpen(true);
       setOrderItems([]);
-      setOrderStatus("Готується на кухні · 15–20 хв");
     } catch (error) {
       console.error("CREATE ORDER ERROR:", error);
       console.error("ORDER ERROR RESPONSE:", (error as any)?.response?.data);
@@ -235,9 +355,10 @@ export default function ChatScreen() {
     }
   }
 
+  // SEND CHAT MESSAGE
   async function handleSend(customText?: string) {
     const text = customText || input.trim();
-    if (!text || sendMessageMutation.isPending) return;
+    if (!text || sendMessageMutation.isPending || isVisitClosed) return;
 
     addMessage({
       sender: "CUSTOMER",
@@ -254,6 +375,16 @@ export default function ChatScreen() {
       lowerText.includes("бронь")
     ) {
       await handleShowTables();
+      return;
+    }
+
+    if (
+      lowerText.includes("рахунок") ||
+      lowerText.includes("розрахуйте") ||
+      lowerText.includes("оплатити") ||
+      lowerText.includes("я вже йду")
+    ) {
+      requestCheck({ addCustomerMessage: false });
       return;
     }
 
@@ -279,17 +410,10 @@ export default function ChatScreen() {
     }
 
     try {
-      console.log("SEND MESSAGE REQUEST:", {
-        sessionId,
-        message: text,
-      });
-
       const response = await sendMessageMutation.mutateAsync({
         sessionId,
         message: text,
       });
-
-      console.log("SEND MESSAGE RESPONSE:", response);
 
       const recommendedItems = Array.isArray(menu)
         ? menu.filter((item) => response.recommendedItemIds?.includes(item.id))
@@ -311,6 +435,7 @@ export default function ChatScreen() {
     }
   }
 
+  // SHOW TABLES
   async function handleShowTables() {
     setShowTables(true);
 
@@ -330,6 +455,7 @@ export default function ChatScreen() {
     }
   }
 
+  // SELECT TABLE
   async function handleSelectTable(table: TableDto) {
     try {
       const result = await reserveTableMutation.mutateAsync({
@@ -366,25 +492,107 @@ export default function ChatScreen() {
     }
   }
 
-  const orderTotal = orderItems.reduce(
-    (sum, item) => sum + item.price * item.quantity,
-    0,
-  );
+  // REQUEST CHECK
+  function requestCheck(options?: { addCustomerMessage?: boolean }) {
+    setActionPanel(null);
 
-  const orderQuantity = orderItems.reduce(
-    (sum, item) => sum + item.quantity,
-    0,
-  );
+    if (options?.addCustomerMessage !== false) {
+      addMessage({
+        sender: "CUSTOMER",
+        content: "Я хочу розрахуватись.",
+      });
+    }
+
+    if (activeOrders.length === 0) {
+      addMessage({
+        sender: "AI",
+        content: "У вас поки немає активних замовлень.",
+      });
+      return;
+    }
+
+    if (unfinishedOrders.length > 0) {
+      addMessage({
+        sender: "AI",
+        content:
+          "Бачу, що частина вашого замовлення ще готується. Ви можете трохи зачекати, забрати неготові позиції з собою або покликати офіціанта.",
+      });
+
+      setActionPanel("UNFINISHED_ORDER");
+      return;
+    }
+
+    addMessage({
+      sender: "AI",
+      content: "Звісно. Як вам зручніше оплатити?",
+    });
+
+    setActionPanel("PAYMENT");
+  }
+
+  // FINISH VISIT AND CLEAN LOCAL STORAGE
+  async function finishVisit(paymentMethod: "CARD" | "WAITER") {
+    if (!sessionId) return;
+
+    setActionPanel(null);
+
+    if (paymentMethod === "CARD") {
+      addMessage({
+        sender: "CUSTOMER",
+        content: "Оплатити карткою.",
+      });
+
+      addMessage({
+        sender: "AI",
+        content:
+          "Демо-оплата карткою підтверджена. Дякуємо за візит до AURUM ✨",
+      });
+    }
+
+    if (paymentMethod === "WAITER") {
+      addMessage({
+        sender: "CUSTOMER",
+        content: "Оплатити офіціанту.",
+      });
+
+      addMessage({
+        sender: "AI",
+        content:
+          "Дякуємо! Офіціант скоро підійде до вас для розрахунку. Гарного вечора ✨",
+      });
+    }
+
+    try {
+      await closeSession(sessionId);
+    } catch (error) {
+      console.error("CLOSE SESSION ERROR:", error);
+    }
+
+    setIsVisitClosed(true);
+    setIsOrderOpen(false);
+    setIsMenuOpen(false);
+    setShowTables(false);
+    setActiveOrders([]);
+    setOrderItems([]);
+
+    resetSession();
+
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("aurum-waiter-store");
+    }
+  }
 
   return (
     <main className="min-h-screen bg-[#120f0d] text-[#f3eadf]">
-      <div className="mx-auto  h-screen max-w-[430px] overflow-hidden bg-gradient-to-b from-[#2b211b] via-[#181310] to-[#0f0c0a]">
+      <div className="mx-auto h-screen max-w-[430px] overflow-hidden bg-gradient-to-b from-[#2b211b] via-[#181310] to-[#0f0c0a]">
         <div className="flex h-full flex-col px-4 pb-4 pt-5">
+          {/* HEADER */}
           <div className="sticky top-0 z-30 rounded-b-[28px] bg-[#1b1410]/85 pb-3 backdrop-blur-2xl">
             <RestaurantHeader />
             <InfoCards onMenuClick={() => setIsMenuOpen((prev) => !prev)} />
           </div>
 
+          {/* CHAT AREA */}
           <section
             className={`min-h-0 flex-1 space-y-4 overflow-y-auto pt-4 transition-all duration-500 ${
               isMenuOpen ? "pb-8" : "pb-5"
@@ -397,6 +605,7 @@ export default function ChatScreen() {
                   text={message.content}
                 />
 
+                {/* AI RECOMMENDED ITEMS */}
                 {message.recommendedItems &&
                   message.recommendedItems.length > 0 && (
                     <div className="ml-2 flex gap-3 overflow-x-auto pb-2">
@@ -444,6 +653,101 @@ export default function ChatScreen() {
               </div>
             ))}
 
+            {/* ACTION PANEL: UNFINISHED ORDER */}
+            {actionPanel === "UNFINISHED_ORDER" && (
+              <div className="ml-2 grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => {
+                    addMessage({
+                      sender: "CUSTOMER",
+                      content: "Я зачекаю.",
+                    });
+                    addMessage({
+                      sender: "AI",
+                      content: "Добре, я повідомлю вас, коли все буде готово.",
+                    });
+                    setActionPanel(null);
+                  }}
+                  className="rounded-2xl border border-white/10 bg-white/10 px-3 py-3 text-xs text-[#f3eadf]"
+                >
+                  Почекати
+                </button>
+
+                <button
+                  onClick={() => {
+                    addMessage({
+                      sender: "CUSTOMER",
+                      content: "Заберу з собою.",
+                    });
+                    addMessage({
+                      sender: "AI",
+                      content:
+                        "Звісно. Я передам кухні, щоб неготові позиції підготували з собою.",
+                    });
+                    setActionPanel("PAYMENT");
+                  }}
+                  className="rounded-2xl border border-[#d6b17c]/30 bg-[#d6b17c] px-3 py-3 text-xs font-semibold text-[#18120e]"
+                >
+                  Забрати з собою
+                </button>
+
+                <button
+                  onClick={() => {
+                    addMessage({
+                      sender: "CUSTOMER",
+                      content: "Покличте офіціанта.",
+                    });
+                    addMessage({
+                      sender: "AI",
+                      content: "Звісно, офіціант скоро підійде до вас.",
+                    });
+                    setActionPanel(null);
+                  }}
+                  className="rounded-2xl border border-white/10 bg-white/10 px-3 py-3 text-xs text-[#f3eadf]"
+                >
+                  Покликати офіціанта
+                </button>
+
+                <button
+                  onClick={() => {
+                    addMessage({
+                      sender: "CUSTOMER",
+                      content: "Скасувати неготове.",
+                    });
+                    addMessage({
+                      sender: "AI",
+                      content:
+                        "Добре. Для скасування неготових позицій я покличу офіціанта, щоб підтвердити зміни.",
+                    });
+                    setActionPanel(null);
+                  }}
+                  className="rounded-2xl border border-white/10 bg-white/10 px-3 py-3 text-xs text-[#f3eadf]"
+                >
+                  Скасувати неготове
+                </button>
+              </div>
+            )}
+
+            {/* ACTION PANEL: PAYMENT */}
+            {actionPanel === "PAYMENT" && (
+              <div className="ml-2 grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => finishVisit("CARD")}
+                  className="rounded-2xl border border-[#d6b17c]/30 bg-white/10 px-3 py-3 text-xs text-[#f3eadf]"
+                >
+                  💳 Оплатити карткою
+                </button>
+
+                <button
+                  onClick={() => finishVisit("WAITER")}
+                  className="rounded-2xl border border-[#d6b17c]/30 bg-[#d6b17c] px-3 py-3 text-xs font-semibold text-[#18120e]"
+                >
+                  🛎 Оплатити офіціанту
+                </button>
+              </div>
+            )}
+
+            {/* TABLE CARDS */}
             {showTables && (
               <div className="flex gap-3 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {isTablesLoading && (
@@ -451,11 +755,13 @@ export default function ChatScreen() {
                     Завантажую столики...
                   </p>
                 )}
+
                 {!isTablesLoading && freeTables.length === 0 && (
                   <p className="rounded-2xl border border-white/10 bg-white/10 px-4 py-3 text-xs text-[#c7b8a8]">
                     Зараз немає вільних столиків
                   </p>
                 )}
+
                 {!isTablesLoading &&
                   freeTables.map((table) => (
                     <TableCard
@@ -468,6 +774,7 @@ export default function ChatScreen() {
               </div>
             )}
 
+            {/* AI TYPING */}
             {sendMessageMutation.isPending && (
               <p className="pl-2 text-xs text-[#c7b8a8]/70">
                 AI-офіціант друкує...
@@ -477,16 +784,113 @@ export default function ChatScreen() {
             <div ref={chatEndRef} className="h-4" />
           </section>
 
-          {orderStatus && (
-            <div className="z-20 mb-2 rounded-2xl border border-[#d6b17c]/30 bg-[#211b17]/95 px-4 py-3 text-sm text-[#f3eadf]">
-              <span className="text-[#d6b17c]">Статус:</span> {orderStatus}
+          {/* ORDER STATUS BAR */}
+          {statusLabel && !isVisitClosed && (
+            <button
+              onClick={() => setIsOrderOpen((prev) => !prev)}
+              className="z-20 mb-2 flex w-full items-center justify-between rounded-2xl border border-[#d6b17c]/30 bg-[#211b17]/95 px-4 py-3 text-sm text-[#f3eadf] shadow-xl backdrop-blur-xl"
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#d6b17c]/15 text-sm">
+                  ⏳
+                </span>
+
+                <div className="min-w-0 text-left">
+                  <div className="text-[10px] uppercase tracking-[0.2em] text-[#d6b17c]">
+                    Order status
+                  </div>
+                  <div className="truncate text-sm font-semibold">
+                    {statusLabel}
+                  </div>
+                </div>
+              </div>
+
+              <span className="shrink-0 text-xs text-[#c7b8a8]">
+                {isOrderOpen ? "Закрити" : "Моє замовлення"}
+              </span>
+            </button>
+          )}
+
+          {/* REQUEST CHECK BUTTON */}
+          {canRequestCheck && !isVisitClosed && (
+            <button
+              onClick={() => requestCheck()}
+              className="mb-2 w-full rounded-2xl border border-[#d6b17c]/30 bg-[#d6b17c] py-3 text-sm font-bold text-[#18120e]"
+            >
+              Попросити рахунок
+            </button>
+          )}
+
+          {/* EXISTING ORDERS PANEL */}
+          {isOrderOpen && activeOrders.length > 0 && !isVisitClosed && (
+            <div className="z-20 mb-3 max-h-[35vh] overflow-y-auto rounded-3xl border border-white/10 bg-[#1b1410]/95 p-4 shadow-2xl backdrop-blur-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="mb-3 flex items-center justify-between">
+                <div>
+                  <div className="text-sm font-semibold text-[#f3eadf]">
+                    Мої замовлення
+                  </div>
+                  <div className="text-xs text-[#c7b8a8]">
+                    {backendItemsCount} позицій · ${backendOrdersTotal}
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => setIsOrderOpen(false)}
+                  className="text-xs text-[#c7b8a8]"
+                >
+                  Закрити
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                {activeOrders.map((order, orderIndex) => (
+                  <div
+                    key={order.id}
+                    className="rounded-2xl border border-white/10 bg-white/5 p-3"
+                  >
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="text-xs font-semibold text-[#d6b17c]">
+                        Order #{activeOrders.length - orderIndex}
+                      </span>
+                      <span className="text-xs text-[#c7b8a8]">
+                        {order.status} · {order.estimatedMinutes ?? 25} хв
+                      </span>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {order.items.map((item) => (
+                        <div
+                          key={item.id}
+                          className="flex justify-between gap-3 text-xs text-[#c7b8a8]"
+                        >
+                          <span className="min-w-0 truncate">
+                            {item.name} × {item.quantity}
+                          </span>
+                          <span className="shrink-0 text-[#d6b17c]">
+                            ${item.price * item.quantity}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="mt-2 flex justify-between border-t border-white/10 pt-2 text-sm">
+                      <span>Total</span>
+                      <span className="font-semibold text-[#d6b17c]">
+                        ${order.total}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
+          {/* INPUT BAR */}
           <div className="z-20 flex items-center gap-3 rounded-full border border-white/10 bg-[#211b17]/90 p-3 shadow-2xl backdrop-blur-xl">
             <button
               onClick={() => setIsMenuOpen((prev) => !prev)}
-              className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-2xl"
+              disabled={isVisitClosed}
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-2xl disabled:opacity-40"
             >
               +
             </button>
@@ -497,26 +901,33 @@ export default function ChatScreen() {
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleSend();
               }}
-              placeholder="Напишіть повідомлення..."
-              className="flex-1 bg-transparent text-sm outline-none placeholder:text-[#b9aa9c]"
+              disabled={isVisitClosed}
+              placeholder={
+                isVisitClosed
+                  ? "Дякуємо за візит ✨"
+                  : "Напишіть повідомлення..."
+              }
+              className="flex-1 bg-transparent text-sm outline-none placeholder:text-[#b9aa9c] disabled:opacity-60"
             />
 
             <button
               onClick={() => handleSend()}
-              disabled={sendMessageMutation.isPending}
+              disabled={sendMessageMutation.isPending || isVisitClosed}
               className="flex h-11 w-11 items-center justify-center rounded-full bg-[#d6b17c] text-[#18120e] disabled:opacity-50"
             >
               ➤
             </button>
           </div>
-          {orderQuantity > 0 && (
+
+          {/* NEW LOCAL CART BUTTON */}
+          {orderQuantity > 0 && !isVisitClosed && (
             <button
               onClick={() => setIsOrderOpen((prev) => !prev)}
-              className="z-20 mb-2 flex items-center justify-between rounded-2xl border border-[#d6b17c]/30 bg-[#211b17]/95 px-4 py-3 shadow-2xl backdrop-blur-xl"
+              className="z-20 mb-2 mt-2 flex items-center justify-between rounded-2xl border border-[#d6b17c]/30 bg-[#211b17]/95 px-4 py-3 shadow-2xl backdrop-blur-xl"
             >
               <div className="text-left">
                 <div className="text-xs uppercase tracking-[0.22em] text-[#d6b17c]">
-                  Моє замовлення
+                  Нове замовлення
                 </div>
                 <div className="text-sm font-semibold text-[#f3eadf]">
                   {orderQuantity} позицій
@@ -528,11 +939,13 @@ export default function ChatScreen() {
               </div>
             </button>
           )}
-          {isOrderOpen && orderQuantity > 0 && (
+
+          {/* NEW LOCAL CART PANEL */}
+          {isOrderOpen && orderQuantity > 0 && !isVisitClosed && (
             <div className="z-20 mb-3 rounded-3xl border border-white/10 bg-[#1b1410]/95 p-4 shadow-2xl backdrop-blur-xl">
               <div className="mb-3 flex items-center justify-between">
                 <div className="text-sm font-semibold text-[#f3eadf]">
-                  Деталі замовлення
+                  Нове замовлення
                 </div>
 
                 <button
@@ -601,9 +1014,10 @@ export default function ChatScreen() {
             </div>
           )}
 
+          {/* MENU BOTTOM SHEET */}
           <div
             className={`shrink-0 overflow-hidden transition-all duration-500 ease-out ${
-              isMenuOpen
+              isMenuOpen && !isVisitClosed
                 ? isMenuExpanded
                   ? "h-[62vh] translate-y-0 opacity-100"
                   : "h-[34vh] translate-y-0 opacity-100"

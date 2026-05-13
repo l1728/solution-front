@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { reserveTable } from "../lib/api";
+import { reserveTable } from "../api/tablesApi";
 
 export function useReserveTable() {
   return useMutation({
