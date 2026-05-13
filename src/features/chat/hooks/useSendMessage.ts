@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { sendMessage } from "../lib/api";
+import { sendMessage } from "../api/chatApi";
 
 export function useSendMessage() {
   return useMutation({

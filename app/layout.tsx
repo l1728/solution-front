@@ -1,4 +1,4 @@
-import ReactQueryProvider from "../components/ReactQueryProvider";
+import ReactQueryProvider from "@/providers/ReactQueryProvider";
 import "./globals.css";
 
 export default function RootLayout({

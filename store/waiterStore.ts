@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { ChatMessageDto } from "../lib/api";
+import { ChatMessageDto } from "../src/lib/api";
 
 type SelectedTable = {
   id: string;
