@@ -3,59 +3,78 @@ import Link from "next/link";
 
 export default function WelcomeScreen() {
   return (
-    <main className="min-h-screen bg-[#120f0d] text-[#f3eadf]">
-      <div className="relative mx-auto min-h-screen max-w-[430px] overflow-hidden bg-gradient-to-b from-[#3a2a20] via-[#181310] to-[#0f0c0a]">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,#b98b5d33,transparent_45%)]" />
-        <div className="absolute inset-0 bg-black/30" />
-
+    <main className="min-h-screen bg-black text-[#f3eadf]">
+      <div className="relative mx-auto min-h-screen max-w-[430px] overflow-hidden bg-[#120f0d]">
         <Image
-          src="/girl.png"
-          alt="AI waitress"
-          width={420}
-          height={700}
+          src="/restaurant-bg.png"
+          alt="Restaurant interior"
+          fill
           priority
-          className="absolute  bottom-[210px] right-[0px] z-100 w-[330px] object-contain"
+          className="object-cover opacity-55"
         />
 
-        <div className="relative z-20 flex min-h-screen flex-col px-5 pb-8 pt-10">
+        <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-[#20160f]/30 to-black/70" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,#d6b17c22,transparent_55%)]" />
+
+        {/* <button className="absolute right-6 top-14 z-30 flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-black/25 text-[#ead4b8] backdrop-blur-xl">
+          ♙
+        </button> */}
+
+        <div className="relative z-20 flex min-h-screen flex-col px-6 pb-8 pt-16">
           <div className="text-center">
-            <h1 className="text-[52px] font-light tracking-[0.35em] text-[#e8d5bd]">
+            <h1 className="font-serif text-[54px] font-light tracking-[0.28em] text-[#ead8c0] drop-shadow-2xl">
               AURUM
             </h1>
-            <p className="-mt-1 text-[10px] uppercase tracking-[0.45em] text-[#c9b39a]/70">
+            <p className="-mt-1 text-[10px] uppercase tracking-[0.42em] text-[#ead8c0]/75">
               Restaurant & Lounge
             </p>
           </div>
 
-          <div className="mt-auto rounded-[36px] border border-white/10 bg-[#211913]/70 p-5 shadow-2xl backdrop-blur-2xl">
-            <p className="text-[11px] uppercase tracking-[0.25em] text-[#cba77d]">
-              AI-ОФІЦІАНТ <span className="text-emerald-400">●</span>
-            </p>
-
-            <h2 className="mt-4 text-4xl font-light leading-tight">
-              Вітаємо у <br />
-              <span className="font-serif text-[#e8d5bd]">AURUM</span>
-            </h2>
-
-            <p className="mt-4 max-w-[230px] text-sm leading-7 text-[#e8ddd0]">
-              Я ваш AI-офіціант і допоможу обрати столик та оформити замовлення
-            </p>
-
-            <div className="mt-7 rounded-[26px] bg-[#171310]/80 p-4 shadow-xl">
-              <p className="text-sm leading-6 text-[#f3eadf]">
-                Привіт! Готові обрати ідеальний столик для вашого вечора?
+          <div className="glass-card relative mt-auto rounded-[34px] p-6">
+            <Image
+              src="/girl.png"
+              alt="AI waitress"
+              width={360}
+              height={520}
+              priority
+              className="absolute top-[-110px] right-[-10px] z-30 w-[810px] object-contain"
+            />
+            <div className="relative z-30">
+              <p className="text-[11px] uppercase tracking-[0.24em] text-[#d8bd98]">
+                AI-ОФІЦІАНТ <span className="text-emerald-400">●</span>
               </p>
-            </div>
 
-            <Link
-              href="/chat"
-              className="mt-6 flex w-full items-center justify-center rounded-full bg-[#ead4b8] px-5 py-4 text-sm font-semibold text-[#18120e] shadow-xl"
-            >
-              Почати →
-            </Link>
+              <h2 className="mt-6 text-[40px] font-light leading-[1.12] text-[#f4eadf]">
+                Вітаємо у <br />
+                <span className="font-serif text-[#ead8c0]">AURUM</span>
+              </h2>
+
+              <p className="mt-5 max-w-[210px] text-sm leading-7 text-[#eadfd2]/90">
+                Я ваш AI-офіціант і допоможу обрати столик та оформити
+                замовлення
+              </p>
+
+              <div className="mt-24 flex items-center gap-4 rounded-[26px] border border-white/10 bg-[#15110f]/80 p-4 shadow-2xl backdrop-blur-xl">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[#ead4b8]/20 bg-white/5 text-xl">
+                  ✧
+                </div>
+
+                <p className="text-sm leading-6 text-[#f3eadf]">
+                  Привіт! Готові обрати ідеальний столик для вашого вечора?
+                </p>
+              </div>
+
+              <Link
+                href="/chat"
+                className="mt-7 flex w-full items-center justify-between rounded-full bg-[#ead4b8] px-7 py-4 text-base font-semibold text-[#18120e] shadow-[0_18px_45px_rgba(0,0,0,0.35)]"
+              >
+                <span className="flex-1 text-center">Почати</span>
+                <span>→</span>
+              </Link>
+            </div>
           </div>
 
-          <p className="mt-5 text-center text-xs text-[#c7b8a8]/70">
+          <p className="mt-5 text-center text-xs text-[#c7b8a8]/60">
             Швидко · Зручно · Без черг
           </p>
         </div>
