@@ -64,6 +64,12 @@ export default function ChatScreen() {
   const [actionPanel, setActionPanel] = useState<ActionPanel>(null);
   const [isVisitClosed, setIsVisitClosed] = useState(false);
 
+  const [pendingTable, setPendingTable] = useState<TableDto | null>(null);
+  const [showPartySizePicker, setShowPartySizePicker] = useState(false);
+
+  const [adultsCount, setAdultsCount] = useState(2);
+  const [childrenCount, setChildrenCount] = useState(0);
+
   const chatEndRef = useRef<HTMLDivElement | null>(null);
 
   const {
@@ -241,6 +247,7 @@ export default function ChatScreen() {
   }, [
     messages,
     showTables,
+    showPartySizePicker,
     isMenuOpen,
     isOrderOpen,
     actionPanel,
@@ -416,8 +423,17 @@ export default function ChatScreen() {
       });
 
       const recommendedItems = Array.isArray(menu)
-        ? menu.filter((item) => response.recommendedItemIds?.includes(item.id))
+        ? menu.filter((item) =>
+            response.recommendedItemIds?.some(
+              (id: string) =>
+                id.trim().toLowerCase() === item.id.trim().toLowerCase(),
+            ),
+          )
         : [];
+
+      console.log("MENU:", menu);
+      console.log("AI IDS:", response.recommendedItemIds);
+      console.log("FOUND ITEMS:", recommendedItems);
 
       addMessage({
         sender: "AI",
@@ -456,24 +472,45 @@ export default function ChatScreen() {
   }
 
   // SELECT TABLE
-  async function handleSelectTable(table: TableDto) {
+  function handleSelectTable(table: TableDto) {
+    setPendingTable(table);
+    setShowPartySizePicker(true);
+    setShowTables(false);
+    setAdultsCount(2);
+    setChildrenCount(0);
+
+    addMessage({
+      sender: "CUSTOMER",
+      content: `Столик ${table.number}`,
+    });
+
+    addMessage({
+      sender: "AI",
+      content: `Чудово, столик №${table.number} має ${table.seats} місць. Скільки вас буде?`,
+    });
+  }
+
+  // SELECT TABLE - CONFIRM PARTY SIZE
+  async function handleConfirmPartySize(partySize: number) {
+    if (!pendingTable) return;
+
     try {
       const result = await reserveTableMutation.mutateAsync({
-        tableId: table.id,
-        partySize: table.seats,
+        tableId: pendingTable.id,
+        partySize,
       });
 
       setSessionId(result.sessionId);
 
       setSelectedTable({
-        id: table.id,
-        number: table.number,
-        seats: table.seats,
+        id: pendingTable.id,
+        number: pendingTable.number,
+        seats: pendingTable.seats,
       });
 
       addMessage({
         sender: "CUSTOMER",
-        content: `Столик ${table.number}`,
+        content: `${partySize} ${partySize === 1 ? "гість" : "гостей"}`,
       });
 
       addMessage({
@@ -481,7 +518,8 @@ export default function ChatScreen() {
         content: result.assistantMessage,
       });
 
-      setShowTables(false);
+      setPendingTable(null);
+      setShowPartySizePicker(false);
     } catch (error) {
       console.error("RESERVE TABLE ERROR:", error);
 
@@ -595,7 +633,7 @@ export default function ChatScreen() {
           {/* CHAT AREA */}
           <section
             className={`min-h-0 flex-1 space-y-4 overflow-y-auto pt-4 transition-all duration-500 ${
-              isMenuOpen ? "pb-8" : "pb-5"
+              isMenuOpen ? "pb-44" : "pb-36"
             }`}
           >
             {messages.map((message) => (
@@ -608,7 +646,8 @@ export default function ChatScreen() {
                 {/* AI RECOMMENDED ITEMS */}
                 {message.recommendedItems &&
                   message.recommendedItems.length > 0 && (
-                    <div className="ml-2 flex gap-3 overflow-x-auto pb-2">
+                    <div className="ml-12 flex gap-3 overflow-x-auto pb-8 pr-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                      {" "}
                       {message.recommendedItems.map((item) => (
                         <div
                           key={item.id}
@@ -771,6 +810,58 @@ export default function ChatScreen() {
                       onClick={() => handleSelectTable(table)}
                     />
                   ))}
+              </div>
+            )}
+
+            {/* PARTY SIZE PICKER */}
+            {showPartySizePicker && pendingTable && (
+              <div className="glass-card space-y-4 rounded-[28px] p-4">
+                <div>
+                  <p className="text-[10px] uppercase tracking-[0.22em] text-[#d6b17c]">
+                    Кількість гостей
+                  </p>
+                  <p className="mt-1 text-xs text-[#c7b8a8]">
+                    Столик №{pendingTable.number} · до {pendingTable.seats}{" "}
+                    гостей
+                  </p>
+                </div>
+
+                <div className="space-y-3">
+                  <GuestCounter
+                    label="Дорослі"
+                    value={adultsCount}
+                    min={1}
+                    max={pendingTable.seats - childrenCount}
+                    onMinus={() => setAdultsCount((v) => Math.max(1, v - 1))}
+                    onPlus={() =>
+                      setAdultsCount((v) =>
+                        Math.min(pendingTable.seats - childrenCount, v + 1),
+                      )
+                    }
+                  />
+
+                  <GuestCounter
+                    label="Діти"
+                    value={childrenCount}
+                    min={0}
+                    max={pendingTable.seats - adultsCount}
+                    onMinus={() => setChildrenCount((v) => Math.max(0, v - 1))}
+                    onPlus={() =>
+                      setChildrenCount((v) =>
+                        Math.min(pendingTable.seats - adultsCount, v + 1),
+                      )
+                    }
+                  />
+                </div>
+
+                <button
+                  onClick={() =>
+                    handleConfirmPartySize(adultsCount + childrenCount)
+                  }
+                  className="w-full rounded-2xl bg-[#d6b17c] py-3 text-sm font-bold text-[#18120e]"
+                >
+                  Підтвердити · {adultsCount + childrenCount} гостей
+                </button>
               </div>
             )}
 
@@ -1034,5 +1125,43 @@ export default function ChatScreen() {
         </div>
       </div>
     </main>
+  );
+}
+
+function GuestCounter({
+  label,
+  value,
+  onMinus,
+  onPlus,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  onMinus: () => void;
+  onPlus: () => void;
+}) {
+  return (
+    <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
+      <span className="text-sm text-[#f3eadf]">{label}</span>
+
+      <div className="flex items-center gap-3">
+        <button
+          onClick={onMinus}
+          className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-lg"
+        >
+          −
+        </button>
+
+        <span className="w-5 text-center text-sm font-semibold">{value}</span>
+
+        <button
+          onClick={onPlus}
+          className="flex h-8 w-8 items-center justify-center rounded-full bg-[#d6b17c] text-lg font-bold text-[#18120e]"
+        >
+          +
+        </button>
+      </div>
+    </div>
   );
 }
