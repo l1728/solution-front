@@ -59,7 +59,6 @@ export default function ChatScreen() {
   const [input, setInput] = useState("");
   const [showTables, setShowTables] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [isMenuExpanded, setIsMenuExpanded] = useState(false);
   const [isOrderOpen, setIsOrderOpen] = useState(false);
   const [actionPanel, setActionPanel] = useState<ActionPanel>(null);
   const [isVisitClosed, setIsVisitClosed] = useState(false);
@@ -622,7 +621,7 @@ export default function ChatScreen() {
 
   return (
     <main className="min-h-screen bg-[#120f0d] text-[#f3eadf]">
-      <div className="mx-auto h-screen max-w-[430px] overflow-hidden bg-gradient-to-b from-[#2b211b] via-[#181310] to-[#0f0c0a]">
+      <div className="relative mx-auto h-screen max-w-[430px] overflow-hidden bg-gradient-to-b from-[#2b211b] via-[#181310] to-[#0f0c0a]">
         <div className="flex h-full flex-col px-4 pb-4 pt-5">
           {/* HEADER */}
           <div className="sticky top-0 z-30 rounded-b-[28px] bg-[#1b1410]/85 pb-3 backdrop-blur-2xl">
@@ -632,9 +631,7 @@ export default function ChatScreen() {
 
           {/* CHAT AREA */}
           <section
-            className={`min-h-0 flex-1 space-y-4 overflow-y-auto pt-4 transition-all duration-500 ${
-              isMenuOpen ? "pb-44" : "pb-36"
-            }`}
+            className="min-h-0 flex-1 space-y-4 overflow-y-auto pb-36 pt-4 transition-all duration-500"
           >
             {messages.map((message) => (
               <div key={message.id} className="space-y-2">
@@ -1105,23 +1102,21 @@ export default function ChatScreen() {
             </div>
           )}
 
-          {/* MENU BOTTOM SHEET */}
-          <div
-            className={`shrink-0 overflow-hidden transition-all duration-500 ease-out ${
-              isMenuOpen && !isVisitClosed
-                ? isMenuExpanded
-                  ? "h-[62vh] translate-y-0 opacity-100"
-                  : "h-[34vh] translate-y-0 opacity-100"
-                : "h-0 translate-y-6 opacity-0"
-            }`}
-          >
-            <MenuBottomSheet
-              isExpanded={isMenuExpanded}
-              onToggleExpand={() => setIsMenuExpanded((prev) => !prev)}
-              menu={menu}
-              onAddToOrder={addToOrder}
-            />
-          </div>
+        </div>
+
+        {/* MENU MODAL */}
+        <div
+          className={`absolute inset-x-0 bottom-0 z-40 h-[80vh] px-4 transition-all duration-500 ease-out ${
+            isMenuOpen && !isVisitClosed
+              ? "translate-y-0 opacity-100"
+              : "pointer-events-none translate-y-full opacity-0"
+          }`}
+        >
+          <MenuBottomSheet
+            onClose={() => setIsMenuOpen(false)}
+            menu={menu}
+            onAddToOrder={addToOrder}
+          />
         </div>
       </div>
     </main>

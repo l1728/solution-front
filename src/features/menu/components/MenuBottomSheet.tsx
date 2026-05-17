@@ -15,8 +15,7 @@ type MenuItem = {
 };
 
 type Props = {
-  isExpanded: boolean;
-  onToggleExpand: () => void;
+  onClose: () => void;
   menu?: MenuItem[];
   onAddToOrder: (item: MenuItem) => void;
 };
@@ -32,8 +31,7 @@ const categoryLabels: Record<string, string> = {
 };
 
 export default function MenuBottomSheet({
-  isExpanded,
-  onToggleExpand,
+  onClose,
   menu,
   onAddToOrder,
 }: Props) {
@@ -49,30 +47,34 @@ export default function MenuBottomSheet({
     : menuItems;
 
   return (
-    <section className="mt-3 h-full overflow-y-auto rounded-t-[36px] border border-white/10 bg-[#181310]/95 p-4 shadow-2xl backdrop-blur-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+   <section className="flex h-full flex-col overflow-hidden rounded-t-[36px] border border-b-0 border-white/10 bg-[#181310]/95 p-4 shadow-2xl backdrop-blur-2xl">
       <button
         type="button"
-        onClick={onToggleExpand}
-        className="mx-auto mb-4 flex h-6 w-24 items-center justify-center"
+        onClick={onClose}
+        className="mx-auto mb-2 flex h-2 w-24 items-center justify-center"
       >
         <span className="h-1.5 w-12 rounded-full bg-white/25" />
       </button>
 
       <div className="mb-4 flex items-center justify-between">
         <div>
-          <p className="text-[11px] uppercase tracking-[0.25em] text-[#cba77d]">
+          {/* <p className="text-[11px] uppercase tracking-[0.25em] text-[#cba77d]">
             AURUM MENU
-          </p>
+          </p> */}
           <h2 className="mt-1 text-2xl font-light text-[#f4eadf]">Меню</h2>
         </div>
 
-        <p className="text-xs text-[#c7b8a8]/60">
-          {isExpanded ? "Згорнути" : "Розгорнути"}
-        </p>
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-full bg-white/10 px-3 py-1.5 text-xs text-[#c7b8a8]"
+        >
+          Закрити
+        </button>
       </div>
 
       <div className="mb-4 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {categories.map((category, index) => (
+        {categories.map((category) => (
           <button
             key={category}
             onClick={() =>
@@ -89,8 +91,8 @@ export default function MenuBottomSheet({
         ))}
       </div>
 
-      <div className="space-y-3">
-        {visibleItems.map((item) => (
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+  {visibleItems.map((item) => (
           <div
             key={item.id}
             className="flex gap-3 rounded-3xl border border-white/10 bg-white/10 p-3 backdrop-blur-xl"
