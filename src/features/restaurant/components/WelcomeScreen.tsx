@@ -37,7 +37,7 @@ export default function WelcomeScreen() {
               width={360}
               height={520}
               priority
-              className="absolute top-[-200px] right-[-33px] z-30 w-[810px] object-contain"
+              className="absolute top-[clamp(-200px,-18vh,-90px)] right-[-33px] z-30 w-[clamp(560px,170vw,810px)] object-contain"
             />
             <div className="relative z-30">
               <p className="text-[11px] uppercase tracking-[0.24em] text-[#d8bd98]">
