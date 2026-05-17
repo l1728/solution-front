@@ -626,7 +626,12 @@ export default function ChatScreen() {
           {/* HEADER */}
           <div className="sticky top-0 z-30 rounded-b-[28px] bg-[#1b1410]/85 pb-3 backdrop-blur-2xl">
             <RestaurantHeader />
-            <InfoCards onMenuClick={() => setIsMenuOpen((prev) => !prev)} />
+            <InfoCards
+              onMenuClick={() => setIsMenuOpen((prev) => !prev)}
+              onOrderClick={() => setIsOrderOpen(true)}
+              orderQuantity={orderQuantity}
+              orderTotal={orderTotal}
+            />
           </div>
 
           {/* CHAT AREA */}
@@ -1007,30 +1012,10 @@ export default function ChatScreen() {
             </button>
           </div>
 
-          {/* NEW LOCAL CART BUTTON */}
-          {orderQuantity > 0 && !isVisitClosed && (
-            <button
-              onClick={() => setIsOrderOpen((prev) => !prev)}
-              className="z-20 mb-2 mt-2 flex items-center justify-between rounded-2xl border border-[#d6b17c]/30 bg-[#211b17]/95 px-4 py-3 shadow-2xl backdrop-blur-xl"
-            >
-              <div className="text-left">
-                <div className="text-xs uppercase tracking-[0.22em] text-[#d6b17c]">
-                  Нове замовлення
-                </div>
-                <div className="text-sm font-semibold text-[#f3eadf]">
-                  {orderQuantity} позицій
-                </div>
-              </div>
-
-              <div className="rounded-full bg-[#d6b17c] px-4 py-2 text-sm font-bold text-[#18120e]">
-                ${orderTotal}
-              </div>
-            </button>
-          )}
-
-          {/* NEW LOCAL CART PANEL */}
+          {/* NEW ORDER MODAL */}
           {isOrderOpen && orderQuantity > 0 && !isVisitClosed && (
-            <div className="z-20 mb-3 rounded-3xl border border-white/10 bg-[#1b1410]/95 p-4 shadow-2xl backdrop-blur-xl">
+            <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/45 px-4 backdrop-blur-sm">
+              <div className="flex max-h-[70vh] w-full flex-col rounded-[32px] border border-white/10 bg-[#1b1410]/95 p-4 shadow-2xl backdrop-blur-xl">
               <div className="mb-3 flex items-center justify-between">
                 <div className="text-sm font-semibold text-[#f3eadf]">
                   Нове замовлення
@@ -1044,7 +1029,7 @@ export default function ChatScreen() {
                 </button>
               </div>
 
-              <div className="space-y-2">
+              <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {orderItems.map((item) => (
                   <div
                     key={item.id}
@@ -1099,6 +1084,7 @@ export default function ChatScreen() {
               >
                 Підтвердити замовлення
               </button>
+              </div>
             </div>
           )}
 
