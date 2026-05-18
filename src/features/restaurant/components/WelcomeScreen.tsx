@@ -6,7 +6,7 @@ export default function WelcomeScreen() {
     <main className="min-h-screen bg-black text-[#f3eadf]">
       <div className="relative mx-auto min-h-screen max-w-[430px] overflow-hidden bg-[#120f0d]">
         <Image
-          src="/restaurant-bg.png"
+          src="/restaurant-bg.jpeg"
           alt="Restaurant interior"
           fill
           priority

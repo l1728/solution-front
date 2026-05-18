@@ -69,7 +69,12 @@ export default function ChatScreen() {
   const [adultsCount, setAdultsCount] = useState(2);
   const [childrenCount, setChildrenCount] = useState(0);
 
+  const [selectedMenuItem, setSelectedMenuItem] = useState<MenuItem | null>(
+    null,
+  );
+
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const didInitChatRef = useRef(false);
 
   const {
     sessionId,
@@ -190,6 +195,9 @@ export default function ChatScreen() {
   // HYDRATE CHAT FROM LOCAL STORAGE
   useEffect(() => {
     if (!hasHydrated) return;
+    if (didInitChatRef.current) return;
+
+    didInitChatRef.current = true;
 
     if (storedMessages.length > 0) {
       setMessages(storedMessages as LocalChatMessage[]);
@@ -216,7 +224,7 @@ export default function ChatScreen() {
         id: "tables-offer",
         sender: "AI",
         content:
-          "Ось вільні столики на сьогодні. Ви можете одразу обрати зручний варіант.",
+          "Ось столики ресторану та їх поточний статус ✨ Ви можете обрати будь-який вільний столик для бронювання.",
         createdAt: new Date().toISOString(),
       },
     ];
@@ -227,8 +235,8 @@ export default function ChatScreen() {
     refetchTables();
   }, [
     hasHydrated,
-    sessionId,
     storedMessages.length,
+    sessionId,
     refetchTables,
     setStoredMessages,
   ]);
@@ -430,14 +438,29 @@ export default function ChatScreen() {
           )
         : [];
 
+      console.log("RESPONSE IDS:", response.recommendedItemIds);
+      console.log("RECOMMENDED ITEMS BEFORE ADD:", recommendedItems);
       console.log("MENU:", menu);
       console.log("AI IDS:", response.recommendedItemIds);
       console.log("FOUND ITEMS:", recommendedItems);
 
-      addMessage({
+      const aiMessage: LocalChatMessage = {
+        id: crypto.randomUUID(),
         sender: "AI",
         content: response.answer,
+        createdAt: new Date().toISOString(),
         recommendedItems,
+      };
+
+      console.log("AI MESSAGE TO ADD:", aiMessage);
+
+      setMessages((prev) => [...prev, aiMessage]);
+
+      addStoredMessage({
+        id: aiMessage.id,
+        sender: aiMessage.sender,
+        content: aiMessage.content,
+        createdAt: aiMessage.createdAt,
       });
     } catch (error) {
       console.error("SEND MESSAGE ERROR:", error);
@@ -619,10 +642,29 @@ export default function ChatScreen() {
     }
   }
 
+  function getTableStatusLabel(status: string) {
+    if (status === "FREE") return "Вільний";
+    if (status === "RESERVED") return "Заброньований";
+    if (status === "OCCUPIED") return "Зайнятий";
+    if (status === "CLEANING") return "Прибирання";
+    return status;
+  }
+
+  function canSelectTable(status: string) {
+    return status === "FREE";
+  }
+
   return (
     <main className="min-h-screen bg-[#120f0d] text-[#f3eadf]">
-      <div className="relative mx-auto h-screen max-w-[430px] overflow-hidden bg-gradient-to-b from-[#2b211b] via-[#181310] to-[#0f0c0a]">
-        <div className="flex h-full flex-col px-4 pb-4 pt-5">
+      <div className="relative mx-auto h-screen max-w-[430px] overflow-hidden bg-[#120f0d]">
+        <img
+          src="/restaurant-bg2.jpeg"
+          alt=""
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35"
+        />
+        {/* <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-[#120f0d]/75 to-black/90" />{" "} */}
+        <div className="relative z-10 flex h-full flex-col px-4 pb-4 pt-5">
+          {" "}
           {/* HEADER */}
           <div className="sticky top-0 z-30 rounded-b-[28px] bg-[#1b1410]/85 pb-3 backdrop-blur-2xl">
             <RestaurantHeader />
@@ -633,17 +675,19 @@ export default function ChatScreen() {
               orderTotal={orderTotal}
             />
           </div>
-
           {/* CHAT AREA */}
-          <section
-            className="min-h-0 flex-1 space-y-4 overflow-y-auto pb-36 pt-4 transition-all duration-500"
-          >
+          <section className="min-h-0 flex-1 space-y-4 overflow-y-auto pb-36 pt-4 transition-all duration-500">
             {messages.map((message) => (
               <div key={message.id} className="space-y-2">
                 <ChatMessage
                   type={message.sender === "CUSTOMER" ? "user" : "ai"}
                   text={message.content}
                 />
+                {/* {message.recommendedItems && (
+                  <p className="ml-12 text-xs text-red-300">
+                    cards: {message.recommendedItems.length}
+                  </p>
+                )} */}
 
                 {/* AI RECOMMENDED ITEMS */}
                 {message.recommendedItems &&
@@ -651,9 +695,11 @@ export default function ChatScreen() {
                     <div className="ml-12 flex gap-3 overflow-x-auto pb-8 pr-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                       {" "}
                       {message.recommendedItems.map((item) => (
-                        <div
+                        <button
                           key={item.id}
-                          className="min-w-[170px] rounded-3xl border border-white/10 bg-white/10 p-3 backdrop-blur-xl"
+                          type="button"
+                          onClick={() => setSelectedMenuItem(item)}
+                          className="min-w-[170px] rounded-3xl border border-white/10 bg-white/10 p-3 text-left shadow-2xl backdrop-blur-xl transition active:scale-[0.98]"
                         >
                           {item.imageUrl ? (
                             <img
@@ -687,7 +733,7 @@ export default function ChatScreen() {
                               + Додати
                             </button>
                           </div>
-                        </div>
+                        </button>
                       ))}
                     </div>
                   )}
@@ -797,19 +843,25 @@ export default function ChatScreen() {
                   </p>
                 )}
 
-                {!isTablesLoading && freeTables.length === 0 && (
+                {!isTablesLoading && tables.length === 0 && (
                   <p className="rounded-2xl border border-white/10 bg-white/10 px-4 py-3 text-xs text-[#c7b8a8]">
-                    Зараз немає вільних столиків
+                    Столики не знайдені
                   </p>
                 )}
 
                 {!isTablesLoading &&
-                  freeTables.map((table) => (
+                  tables.map((table) => (
                     <TableCard
                       key={table.id}
                       tableNumber={table.number}
                       seats={table.seats}
-                      onClick={() => handleSelectTable(table)}
+                      status={table.status}
+                      statusLabel={getTableStatusLabel(table.status)}
+                      disabled={!canSelectTable(table.status)}
+                      onClick={() => {
+                        if (!canSelectTable(table.status)) return;
+                        handleSelectTable(table);
+                      }}
                     />
                   ))}
               </div>
@@ -876,7 +928,6 @@ export default function ChatScreen() {
 
             <div ref={chatEndRef} className="h-4" />
           </section>
-
           {/* ORDER STATUS BAR */}
           {statusLabel && !isVisitClosed && (
             <button
@@ -903,7 +954,6 @@ export default function ChatScreen() {
               </span>
             </button>
           )}
-
           {/* REQUEST CHECK BUTTON */}
           {canRequestCheck && !isVisitClosed && (
             <button
@@ -913,7 +963,6 @@ export default function ChatScreen() {
               Попросити рахунок
             </button>
           )}
-
           {/* EXISTING ORDERS PANEL */}
           {isOrderOpen && activeOrders.length > 0 && !isVisitClosed && (
             <div className="z-20 mb-3 max-h-[35vh] overflow-y-auto rounded-3xl border border-white/10 bg-[#1b1410]/95 p-4 shadow-2xl backdrop-blur-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -977,7 +1026,6 @@ export default function ChatScreen() {
               </div>
             </div>
           )}
-
           {/* INPUT BAR */}
           <div className="z-20 flex items-center gap-3 rounded-full border border-white/10 bg-[#211b17]/90 p-3 shadow-2xl backdrop-blur-xl">
             <button
@@ -1011,85 +1059,159 @@ export default function ChatScreen() {
               ➤
             </button>
           </div>
-
           {/* NEW ORDER MODAL */}
           {isOrderOpen && orderQuantity > 0 && !isVisitClosed && (
             <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/45 px-4 backdrop-blur-sm">
               <div className="flex max-h-[70vh] w-full flex-col rounded-[32px] border border-white/10 bg-[#1b1410]/95 p-4 shadow-2xl backdrop-blur-xl">
-              <div className="mb-3 flex items-center justify-between">
-                <div className="text-sm font-semibold text-[#f3eadf]">
-                  Нове замовлення
+                <div className="mb-3 flex items-center justify-between">
+                  <div className="text-sm font-semibold text-[#f3eadf]">
+                    Нове замовлення
+                  </div>
+
+                  <button
+                    onClick={() => setIsOrderOpen(false)}
+                    className="text-xs text-[#c7b8a8]"
+                  >
+                    Закрити
+                  </button>
+                </div>
+
+                <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {orderItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between rounded-2xl bg-white/5 px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-medium text-[#f3eadf]">
+                          {item.name}
+                        </div>
+                        <div className="text-xs text-[#c7b8a8]">
+                          {item.category}
+                        </div>
+                      </div>
+
+                      <div className="ml-3 flex items-center gap-2">
+                        <button
+                          onClick={() => decreaseOrderItem(item.id)}
+                          className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-sm text-[#f3eadf]"
+                        >
+                          −
+                        </button>
+
+                        <span className="min-w-5 text-center text-sm font-semibold text-[#f3eadf]">
+                          {item.quantity}
+                        </span>
+
+                        <button
+                          onClick={() => addToOrder(item)}
+                          className="flex h-7 w-7 items-center justify-center rounded-full bg-[#d6b17c] text-sm font-bold text-[#18120e]"
+                        >
+                          +
+                        </button>
+
+                        <button
+                          onClick={() => removeOrderItem(item.id)}
+                          className="ml-1 text-xs text-[#c7b8a8]"
+                        >
+                          🗑
+                        </button>
+
+                        <div className="min-w-10 text-right text-sm font-semibold text-[#d6b17c]">
+                          ${item.price * item.quantity}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
                 </div>
 
                 <button
-                  onClick={() => setIsOrderOpen(false)}
-                  className="text-xs text-[#c7b8a8]"
+                  onClick={confirmOrder}
+                  className="mt-4 w-full rounded-2xl bg-[#d6b17c] py-3 text-sm font-bold text-[#18120e]"
                 >
-                  Закрити
+                  Підтвердити замовлення
                 </button>
-              </div>
-
-              <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                {orderItems.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center justify-between rounded-2xl bg-white/5 px-3 py-2"
-                  >
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-medium text-[#f3eadf]">
-                        {item.name}
-                      </div>
-                      <div className="text-xs text-[#c7b8a8]">
-                        {item.category}
-                      </div>
-                    </div>
-
-                    <div className="ml-3 flex items-center gap-2">
-                      <button
-                        onClick={() => decreaseOrderItem(item.id)}
-                        className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-sm text-[#f3eadf]"
-                      >
-                        −
-                      </button>
-
-                      <span className="min-w-5 text-center text-sm font-semibold text-[#f3eadf]">
-                        {item.quantity}
-                      </span>
-
-                      <button
-                        onClick={() => addToOrder(item)}
-                        className="flex h-7 w-7 items-center justify-center rounded-full bg-[#d6b17c] text-sm font-bold text-[#18120e]"
-                      >
-                        +
-                      </button>
-
-                      <button
-                        onClick={() => removeOrderItem(item.id)}
-                        className="ml-1 text-xs text-[#c7b8a8]"
-                      >
-                        🗑
-                      </button>
-
-                      <div className="min-w-10 text-right text-sm font-semibold text-[#d6b17c]">
-                        ${item.price * item.quantity}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <button
-                onClick={confirmOrder}
-                className="mt-4 w-full rounded-2xl bg-[#d6b17c] py-3 text-sm font-bold text-[#18120e]"
-              >
-                Підтвердити замовлення
-              </button>
               </div>
             </div>
           )}
-
         </div>
 
+        {selectedMenuItem && (
+          <div className="absolute inset-0 z-[60] flex items-center justify-center bg-black/55 px-4 backdrop-blur-md">
+            <div className="relative max-h-[82vh] w-full overflow-hidden rounded-[34px] border border-white/15 bg-[#1b1410]/95 shadow-2xl backdrop-blur-2xl">
+              <button
+                onClick={() => setSelectedMenuItem(null)}
+                className="absolute right-4 top-4 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-lg text-[#f3eadf] backdrop-blur-xl"
+              >
+                ×
+              </button>
+
+              {selectedMenuItem.imageUrl ? (
+                <img
+                  src={selectedMenuItem.imageUrl}
+                  alt={selectedMenuItem.name}
+                  className="h-64 w-full object-cover"
+                />
+              ) : (
+                <div className="flex h-64 w-full items-center justify-center bg-[#2a211c] text-5xl">
+                  🍽️
+                </div>
+              )}
+
+              <div className="p-5">
+                <div className="mb-3 flex items-start justify-between gap-4">
+                  <div>
+                    <p className="text-[10px] uppercase tracking-[0.24em] text-[#d6b17c]">
+                      {selectedMenuItem.category}
+                    </p>
+
+                    <h2 className="mt-2 text-2xl font-semibold leading-tight text-[#fff4e8]">
+                      {selectedMenuItem.name}
+                    </h2>
+                  </div>
+
+                  <div className="rounded-full bg-[#d6b17c] px-4 py-2 text-sm font-bold text-[#18120e]">
+                    ${selectedMenuItem.price}
+                  </div>
+                </div>
+
+                <p className="text-sm leading-6 text-[#d8c8b8]">
+                  {selectedMenuItem.description}
+                </p>
+
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {"calories" in selectedMenuItem && (
+                    <span className="rounded-full bg-white/10 px-3 py-1 text-xs text-[#f3eadf]">
+                      {(selectedMenuItem as any).calories} kcal
+                    </span>
+                  )}
+
+                  {"portion" in selectedMenuItem && (
+                    <span className="rounded-full bg-white/10 px-3 py-1 text-xs text-[#f3eadf]">
+                      {(selectedMenuItem as any).portion}
+                    </span>
+                  )}
+
+                  {selectedMenuItem.allergens?.length > 0 && (
+                    <span className="rounded-full bg-white/10 px-3 py-1 text-xs text-[#f3eadf]">
+                      allergens: {selectedMenuItem.allergens.join(", ")}
+                    </span>
+                  )}
+                </div>
+
+                <button
+                  onClick={() => {
+                    addToOrder(selectedMenuItem);
+                    setSelectedMenuItem(null);
+                  }}
+                  className="mt-6 w-full rounded-2xl bg-[#d6b17c] py-4 text-sm font-bold text-[#18120e]"
+                >
+                  + Додати до замовлення
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         {/* MENU MODAL */}
         <div
           className={`absolute inset-x-0 bottom-0 z-40 h-[80vh] px-4 transition-all duration-500 ease-out ${
